@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- [FEATURE] **Initiative tracker: a hero or creature that comes from a statblock has a button that opens it** (#78).
+  Before: a `statblock:` line filled in the name, Stamina and portrait, but to read the statblock during a fight you had to find its note yourself.
+  Now: when a hero's or creature's `statblock:` names a note (a compendium code, a path or a file name), a small book button sits after its name, on the hero's row and on the creature's row once you open it from its group's grid. Click it to open the statblock in a new tab, so the tracker stays open (Ctrl-click, Cmd-click on a Mac, and a middle click do the same; Ctrl+Alt-click or Cmd+Alt-click opens it in a split, and Ctrl+Alt+Shift-click or Cmd+Alt+Shift-click in a new window). See [Open a statblock](docs/initiative-tracker.md#open-a-statblock).
+  The Stamina window and a minion squad's Stamina pool window have an **Open statblock** button too. It opens the note and closes the window like Escape does, so an amount you typed but did not apply is dropped.
+  Opening a statblock writes nothing to your note, so it also works on a Canvas. A companion or other hero-side creature listed under `enemy_groups` (which the tracker refuses) still shows its button. If the statblock's note was deleted after the tracker loaded, a message says so, no note is opened or created, and a Stamina window stays open with what you typed in it.
+
 ## 7.0.0
 
 Previously numbered 6.0.0.
