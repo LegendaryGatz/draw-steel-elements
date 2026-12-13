@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **A characteristic score written in quotes, like `might: "+2"`, shows +2, not ++2** (#289).
+  Before: in a Characteristics block or a statblock, a quoted score that started with a plus sign was drawn with two of them, and the docs told you not to quote scores.
+  Now: a quoted number such as `"+2"`, `"-1"` or `"1.5"` is drawn exactly like the same number without quotes, and the warnings are gone from the docs. Quoted text that isn't a number, such as `"abc"`, shows N/A, as it did before.
+
 ## 7.0.2
 
 - [INTERNAL] **Maintenance release: a bundled library that could read files outside your vault is removed, and a dependency with a security advisory is updated** (SC-737).
