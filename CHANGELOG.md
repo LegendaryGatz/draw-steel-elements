@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **Counter: a `current_value` written in quotes, like `"5"`, counts up as a number** (#258).
+  Before: + stuck the 1 onto the text. `current_value: "5"` became 51, so with `max_value: 20` it jumped straight to 20, and without a max it wrote the text `"51"`. A word (`abc`) became `abc1`, a map became `[object Object]1`, and − on a word wrote `.nan`.
+  Now: a quoted number is read as that number, so + on `"5"` gives 6 and − gives 4. A value that isn't a number at all (a word, a map, a list) shows 0, like a counter with no `current_value`, and + gives 1. Until the count changes, the note keeps what you typed: collapsing the block doesn't turn `abc` into 0.
+
 ## 7.0.0
 
 Previously numbered 6.0.0.
