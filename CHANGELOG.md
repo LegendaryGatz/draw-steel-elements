@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **The "Unknown SCC code" card names the insert command the way the command palette does** (#290).
+  Before: the card said "Try Draw Steel: Insert compendium reference", and a `ds-scc` block holding a wikilink or `@path` said "Draw Steel: Insert compendium reference" too. The command palette calls the command **Insert Draw Steel: compendium reference**, so typing the words from the card did not find it.
+  Now: both messages use the command's real name. They and the command take it from one shared name, so they can't drift apart again.
+
 ## 7.0.2
 
 - [INTERNAL] **Maintenance release: a bundled library that could read files outside your vault is removed, and a dependency with a security advisory is updated** (SC-737).
