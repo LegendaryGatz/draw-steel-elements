@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **Settings: Enable rolling's description no longer mentions the `ds-roll` block, which isn't in this release** (#288).
+  Before: under Settings → Draw Steel Elements → Rolling, the description of Enable rolling ended "The ds-roll element always rolls; authoring one is its own opt-in." That block is held back from 7.0.0, so you read about something you couldn't use.
+  Now: the sentence is gone.
+
 ## 7.0.2
 
 - [INTERNAL] **Maintenance release: a bundled library that could read files outside your vault is removed, and a dependency with a security advisory is updated** (SC-737).
