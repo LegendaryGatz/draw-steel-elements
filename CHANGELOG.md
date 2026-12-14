@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **Inserting a Montage Test block no longer writes a stray `_dse_anchor: 4c19ff` line into the note** (#285).
+  Before: a montage inserted with `/ds` or the Insert command ended in `_dse_anchor: 4c19ff`, a line that does nothing in this release, and every montage inserted that way carried the same one.
+  Now: the inserted block has no such line. A montage that already has it works as before; you can leave the line or delete it.
+
 ## 7.0.0
 
 Previously numbered 6.0.0.
