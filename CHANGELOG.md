@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **Rolling: a roll line with a characteristic and a number, like `Power Roll + Reason + 2`, adds the number** (#286).
+  Before: with Enable rolling on, an ability whose roll line named a characteristic and ended in a number rolled without that number, and the docs said to add it to the stepper yourself.
+  Now: the number at the end is added as a bonus, and the result card shows it (`+2 bonus`). If you added it to the stepper yourself, set the stepper back to your score, or the number counts twice (the same goes for **Skill applies (+2)** if you ticked it for this number). A line with no number, like `Power Roll + Reason`, rolls as before.
+
 ## 7.0.0
 
 Previously numbered 6.0.0.
