@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **Conditions: a condition you type with spaces, like `High Ground`, is the standard condition** (#231).
+  Before: capital letters already didn't matter, but spaces did. A hand-written `key: High Ground` showed as a custom "High Ground" row, and picking High Ground in the Conditions window added a second one. A custom `Hex Mark` plus an added "hex mark" gave two conditions too.
+  Now: a space, hyphen, underscore or dot between words counts the same, so `High Ground` is the standard High Ground, with its icon, and picking it adds nothing. The note keeps the spelling you wrote.
+
 ## 7.0.2
 
 - [INTERNAL] **Maintenance release: a bundled library that could read files outside your vault is removed, and a dependency with a security advisory is updated** (SC-737).
