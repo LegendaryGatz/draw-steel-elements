@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [FIX] **Montage: typing as soon as Set limits… opens replaces the Success limit instead of adding to it** (#295).
+  Before: the window opened with the cursor after the number already in Success limit, so with a limit of 4, typing 7 gave 47.
+  Now: the number is selected when the window opens, so typing 7 gives 7, just as typing already did after a Tab to Failure limit.
+
 ## 7.0.2
 
 - [INTERNAL] **Maintenance release: a bundled library that could read files outside your vault is removed, and a dependency with a security advisory is updated** (SC-737).
