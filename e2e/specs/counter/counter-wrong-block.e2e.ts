@@ -5,7 +5,7 @@
 // comment-only-block.md: `# a note to self`. adjacent-fences.md: the closing fence directly under the opening one. two-empty.md: two empty blocks,
 // with BETWEEN text. wrong-tagged.md: four blocks that an explicit YAML tag turns into a Set, a Date, a Uint8Array and a Map. Each note has ABOVE and BELOW
 // lines around the block(s). only-unknown-keys.md: the block is only `note_to_self: x`.
-import { expect } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 import { dse } from '../../driver/dse';
 
 const WRONG_BLOCK = 'Counter/wrong-block.md';
@@ -168,8 +168,10 @@ describe('counter: an empty block is a counter at 0', () => {
 			old.forEach((l) => l.detach());
 			await leaf.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(EMPTY)}, mode: 'preview' }, active: true });
 		})()`);
-		await dse.waitFor(`document.querySelector('.markdown-reading-view [data-dse-element="counter"] input.dse-counter__value')?.value === '1'`, 'the reopened counter to show 1');
-		expect(await shown()).toEqual({ values: ['1'], names: [''], errors: 0 });
+		// Obsidian can draw the reopened note twice, with no counter on the page for a few ms in between (#299): wait for the whole state in ONE read.
+		let last: Awaited<ReturnType<typeof shown>> | undefined;
+		await browser.waitUntil(async () => { last = await shown(); return last.values[0] === '1'; }, { timeout: 15000, interval: 40 }).catch(() => undefined);
+		expect(last).toEqual({ values: ['1'], names: [''], errors: 0 });
 		expect(await dse.noteText(EMPTY)).toContain(WRITTEN_FENCE);
 	});
 

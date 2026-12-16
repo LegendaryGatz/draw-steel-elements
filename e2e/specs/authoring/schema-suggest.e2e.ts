@@ -316,7 +316,7 @@ describe('in-fence key autocomplete', () => {
 		const at = { line: 6, ch: 8 };
 		await openEditor(rel, note, 'source', at);
 		await typeKeys('squad_role: ca', 'authoring.schema.trigger');
-		expect((await waitList(1)).map((r) => [r.id, r.text])).toEqual([['authoring.schema.value', 'captain']]);
+		expect((await waitList(1, 'authoring.schema.value')).map((r) => [r.id, r.text])).toEqual([['authoring.schema.value', 'captain']]);
 		await pressList('Enter');
 		await closeList();
 		expect(await savedText(rel)).toBe(spliced(note, at, undefined, 'squad_role: captain'));

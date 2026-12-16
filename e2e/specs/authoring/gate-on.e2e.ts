@@ -57,7 +57,7 @@ describe('authoring with the experimental gate on', () => {
 		expect(await savedText(rel)).toBe('```ds-roll\nmode: opposed\n```\n');
 		// (the accept left the cursor after the value and no list on screen: SC-679, AUTH-G13..G15)
 		await typeKeys('\ndifficulty: m', 'authoring.schema.trigger');
-		expect((await waitList(1)).map((r) => [r.id, r.text])).toEqual([['authoring.schema.value', 'medium']]);
+		expect((await waitList(1, 'authoring.schema.value')).map((r) => [r.id, r.text])).toEqual([['authoring.schema.value', 'medium']]);
 		await pressList('Enter');
 		await closeList();
 		expect(await savedText(rel)).toBe('```ds-roll\nmode: opposed\ndifficulty: medium\n```\n');

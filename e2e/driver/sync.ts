@@ -671,7 +671,7 @@ async function quiesce(base: string): Promise<void> {
 			last = now;
 			return quiet >= 3;
 		},
-		{ timeout: 20000, interval: 10, timeoutMsg: 'the vault copy never went quiet after the previous scenario' },
+		{ timeout: 20000, interval: 10, timeoutMsg: 'the vault copy never went quiet (the start of the session, or the previous scenario)' },
 	);
 }
 
@@ -683,6 +683,9 @@ async function quiesce(base: string): Promise<void> {
 export async function startSyncTest(opts: StartOptions = {}): Promise<SyncTest> {
 	await dse.openNote('Stamina/basic.md');
 	const base = await assertDisposableVault();
+	// Obsidian rewrites app.json within about 150 ms of its start: a read in the middle of that write is a torn file, and as the baseline it failed
+	// every later scenario (#299, CENSUS-35..41). So wait for the tree to go quiet first.
+	if (obsBaseline === null) await quiesce(base);
 	if (obsBaseline === null) obsBaseline = obsOf(snapshot(base)); // before this driver writes anything into the session
 	if (configBaseline === null) configBaseline = withoutHarness(await memoryConfig());
 	await setTrash(opts.trash ?? 'local');

@@ -10,7 +10,7 @@
 //   - The suggesters take no DOM focus (it stays in the editor), so a key for the open list is credited to the SELECTED ROW's id, and only when the
 //     list is open and that row carries a manifest id (`pressList`).
 //   - The compendium fixture (`installCompendium`) is copied from test/fixtures/md-dse into the vault at run time and absent otherwise.
-import { browser } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { waitWriteIdle } from './cleanup';
@@ -101,6 +101,12 @@ export const editorState = (): Promise<{ value: string; cursor: Pos; from: Pos; 
 /** Save the open note now (Obsidian saves an edit after a delay) and return the FILE's text. */
 export async function savedText(rel: string): Promise<string> {
 	return ev<string>(`(async () => { await ${VIEW}.save(); return await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(rel)})); })()`);
+}
+
+/** Wait until the editor holds `text`, then assert the saved file does. For a snapshot insert: it reads the compendium file first, so it lands after the search window closed (#299). */
+export async function expectInserted(rel: string, text: string): Promise<void> {
+	await browser.waitUntil(async () => (await editorState()).value === text, { timeout: 6000, interval: 40 }).catch(() => undefined); // a wrong text fails below, with the difference
+	expect(await savedText(rel)).toBe(text);
 }
 
 /** Wait until the editor's text is what the file holds (nothing left to save). */
@@ -228,12 +234,15 @@ export interface ListRow {
 export const listRows = (): Promise<ListRow[]> =>
 	ev(`Array.from(document.querySelectorAll('body > .suggestion-container .suggestion-item')).map((r) => ({ id: r.getAttribute('data-dse-control'), text: r.textContent, selected: r.classList.contains('is-selected') }))`);
 
-/** Wait until the popup is open and shows `n` rows (any number when omitted); returns them. */
-export async function waitList(n?: number): Promise<ListRow[]> {
+/**
+ * Wait until the popup is open and shows `n` rows (any number when omitted), all of them `id` rows when given; returns them. Give the `id` when
+ * the typed text passes through another list with the same number of rows (#299: `squad_role` is a one-row KEY list on the way to `squad_role: ca`).
+ */
+export async function waitList(n?: number, id?: string): Promise<ListRow[]> {
 	await browser.waitUntil(async () => {
 		const rows = await listRows();
-		return n === undefined ? rows.length > 0 : rows.length === n;
-	}, { timeout: 6000, interval: 60, timeoutMsg: `the suggestion list never showed ${n ?? 'any'} row(s)` });
+		return (n === undefined ? rows.length > 0 : rows.length === n) && (id === undefined || rows.every((r) => r.id === id));
+	}, { timeout: 6000, interval: 60, timeoutMsg: `the suggestion list never showed ${n ?? 'any'} ${id ?? ''} row(s)` });
 	return listRows();
 }
 
