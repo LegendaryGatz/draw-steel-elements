@@ -671,7 +671,7 @@ async function quiesce(base: string): Promise<void> {
 			last = now;
 			return quiet >= 3;
 		},
-		{ timeout: 20000, interval: 10, timeoutMsg: 'the vault copy never went quiet after the previous scenario' },
+		{ timeout: 20000, interval: 10, timeoutMsg: 'the vault copy never went quiet (the start of the session, or the previous scenario)' },
 	);
 }
 
@@ -683,7 +683,12 @@ async function quiesce(base: string): Promise<void> {
 export async function startSyncTest(opts: StartOptions = {}): Promise<SyncTest> {
 	await dse.openNote('Stamina/basic.md');
 	const base = await assertDisposableVault();
-	if (obsBaseline === null) obsBaseline = obsOf(snapshot(base)); // before this driver writes anything into the session
+	if (obsBaseline === null) {
+		// Obsidian rewrites app.json within about 150 ms of the session's start. The likely cause of #299's CENSUS-35..41: the baseline was read in the
+		// middle of that write, so every later scenario differed from it. `quiesce` needs at least 450 ms without a change, so it outlasts that write.
+		await quiesce(base);
+		obsBaseline = obsOf(snapshot(base)); // before this driver writes anything into the session
+	}
 	if (configBaseline === null) configBaseline = withoutHarness(await memoryConfig());
 	await setTrash(opts.trash ?? 'local');
 	await ev(`(() => { app.vault.setConfig('alwaysUpdateLinks', ${opts.updateLinks !== false}); return true; })()`);
