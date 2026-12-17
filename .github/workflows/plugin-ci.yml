@@ -211,7 +211,7 @@ jobs:
       - name: End-to-end tests (real Obsidian)
         id: e2e
         timeout-minutes: 25
-        run: npm run e2e -- --shards=4
+        run: npm run e2e -- --shards=4 --element=_diag
 
       # Save the cache only if the download is COMPLETE. A red run can stop after the cache dir
       # was created but before every download finished, and actions/cache would save that
