@@ -690,6 +690,92 @@ describe('[K] the captain badge: who it offers, what a click does', () => {
 		expect(has(root, clicked === 'init.captain.make' ? 'init.captain.relieve' : 'init.captain.make')).toBe(true);
 	});
 
+	// GH #238: two squads with one name, and a captain whose note doesn't say which of them they lead
+	const FLOW = '{ name: Flow, max_stamina: 3, amount: 2, squad_role: minion, with_captain_stamina: 2 }';
+	const LEADS_BOTH = '{ name: Warden, max_stamina: 40, amount: 1, squad_role: captain, captain_of: Flow }';
+	const picks = (root: Element): HTMLElement[] => Array.from(root.querySelectorAll('[data-dse-control="init.captain.pick"]'));
+
+	test('[K03] a captain who leads two same-named squads: the badge says so, and loading writes nothing', async () => {
+		const { root, flush, last, writes } = await mount(group(FLOW, FLOW, LEADS_BOTH));
+		await flush();
+		expect(writes()).toEqual([]);
+		expect(root.querySelector('.dse-init__cell .dse-init__captain-word')!.textContent).toBe('Captain? 2 squads +2 Sta');
+		select(root, '2-1');
+		expect(ctl(root, 'init.captain.relieve').textContent).toBe('Captain? 2 squads +2 Sta');
+		expect(picks(root).map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
+			['Lead only Flow (squad 1)', 'Lead only Flow (squad 1): make Warden captain of this squad alone'],
+			['Lead only Flow (squad 2)', 'Lead only Flow (squad 2): make Warden captain of this squad alone'],
+		]);
+		await flush();
+		expect((last() as any).enemy_groups[0].selectedInstanceKey).toBe('2-1'); // selecting the cell was written, and gave no squad an id
+		expect(roles(last())).toEqual([['Flow', 'minion', undefined], ['Flow', 'minion', undefined], ['Warden', 'captain', 'Flow']]);
+		expect((last() as any).enemy_groups[0].creatures.some((c: any) => 'squad_id' in c)).toBe(false);
+	});
+
+	test('[K03] three same-named squads: the badge counts them, one button each', async () => {
+		const { root } = await mount(group(FLOW, FLOW, FLOW, LEADS_BOTH));
+		select(root, '3-1');
+		expect(ctl(root, 'init.captain.relieve').textContent).toBe('Captain? 3 squads +2 Sta');
+		expect(picks(root).map((b) => b.textContent)).toEqual([1, 2, 3].map((n) => `Lead only Flow (squad ${n})`));
+	});
+
+	test('[K03] a same-named squad with no minions is nothing to choose between: the badge says nothing of it', async () => {
+		const { root } = await mount(group(FLOW, FLOW.replace('amount: 2', 'amount: 0'), LEADS_BOTH));
+		select(root, '2-1');
+		expect(ctl(root, 'init.captain.relieve').textContent).toBe('Captain +2 Sta');
+		expect(picks(root)).toEqual([]);
+	});
+
+	test('[K03] a captain down who leads both: the badge still says so', async () => {
+		const down = LEADS_BOTH.replace('captain_of', 'instances: [{ id: 1, current_stamina: 0 }], captain_of');
+		const { root } = await mount(group(FLOW, FLOW, down));
+		select(root, '2-1');
+		expect(ctl(root, 'init.captain.relieve').textContent).toBe('Captain down? 2 squads');
+		expect(picks(root)).toHaveLength(2);
+	});
+
+	test.each([0, 1])('[K03] picking squad %i: only it has the id, the captain and the bonus; the count and the buttons go, focus stays on the badge', async (index) => {
+		const { root, flush, last } = await mount(group(FLOW, FLOW, LEADS_BOTH));
+		select(root, '2-1');
+		picks(root)[index].focus();
+		picks(root)[index].click();
+		await flush();
+		const { creatures } = (last() as any).enemy_groups[0];
+		expect(creatures.map((c: any) => c.squad_id ?? null)).toEqual(index === 0 ? ['flow-1', null, null] : [null, 'flow-2', null]);
+		expect(creatures[2].captain_of).toBe(`flow-${index + 1}`);
+		// the squad they left is written at its plain 6; the other's 10 is the untouched default, which is not written (SC-485)
+		expect(creatures.slice(0, 2).map((c: any) => c.minion_stamina_pool ?? null)).toEqual(index === 0 ? [null, 6] : [6, null]);
+		expect(picks(root)).toEqual([]);
+		expect(ctl(root, 'init.captain.relieve').textContent).toBe('Captain +2 Sta');
+		expect(document.activeElement).toBe(ctl(root, 'init.captain.relieve'));
+	});
+
+	test('[K03] a click on the badge itself relieves them from both squads, and its buttons go', async () => {
+		const { root, flush, last } = await mount(group(FLOW, FLOW, LEADS_BOTH));
+		select(root, '2-1');
+		ctl(root, 'init.captain.relieve').focus();
+		ctl(root, 'init.captain.relieve').click();
+		await flush();
+		expect(roles(last())).toEqual([['Flow', 'minion', undefined], ['Flow', 'minion', undefined], ['Warden', 'attached', undefined]]);
+		expect((last() as any).enemy_groups[0].creatures.slice(0, 2).map((c: any) => c.minion_stamina_pool)).toEqual([6, 6]);
+		expect(picks(root)).toEqual([]);
+		expect(document.activeElement).toBe(ctl(root, 'init.captain.make'));
+	});
+
+	test('[K03] read-only: the badge still says so, with no buttons', async () => {
+		const open = group(FLOW, FLOW, LEADS_BOTH).replace('is_squad: true', 'is_squad: true\n    selectedInstanceKey: "2-1"');
+		const { root } = await mount(open, { canPersist: false });
+		expect(root.querySelector('.dse-init__name .dse-init__captain-word')!.textContent).toBe('Captain? 2 squads +2 Sta');
+		expect(picks(root)).toEqual([]);
+	});
+
+	test('[K01] Make captain names the squad by its place when another has the same name', async () => {
+		const { root } = await mount(group(FLOW, FLOW, RIDER));
+		select(root, '2-1');
+		expect(ctl(root, 'init.captain.make').textContent).toBe('Make captain: Flow (squad 1)');
+		expect(ctl(root, 'init.captain.make').getAttribute('aria-label')).toBe('Make Rider captain of Flow (squad 1)');
+	});
+
 	test('[K01] a minion\'s detail row offers no captain control, and nothing else does either once the host is read-only', async () => {
 		const { root } = await mount(group(GOB, CAP, RIDER));
 		select(root, '0-1');
