@@ -829,6 +829,22 @@ describe('GH #129 / #297: captain_of may name a minion whose name comes from its
 		expect(minionPoolOf(group, hobgoblin)).toBe(78);
 	});
 
+	test('#238: two squads named by the same statblock: `captain_of: <name> (squad 2)` leads the second one only', async () => {
+		const { app, refs } = makeEnv();
+		app.vault.setFile('Hobgoblin Recruit.md', recruitNote);
+		const src = squadSource([...recruit, ...recruit], captainOf('Hobgoblin Recruit (squad 2)'));
+		const model = await resolveLikePipeline(src, refs);
+		const group = model.enemy_groups[0];
+		const [first, second, captain] = group.creatures;
+		expect(captainOfSquad(group, first)).toBeUndefined();
+		expect(captainOfSquad(group, second)).toBe(captain);
+		expect(minionPoolOf(group, second)).toBe(78);
+		expect(first.captain_bonus_active).not.toBe(true);
+		const legacy = (await legacyMaterialize(src, app)).enemy_groups[0];
+		expect(captainOfSquad(legacy, legacy.creatures[0])).toBeUndefined();
+		expect(captainOfSquad(legacy, legacy.creatures[1])).toBe(legacy.creatures[2]);
+	});
+
 	test('a captain_of that matches no minion is still refused once the names are known, with the same message', async () => {
 		const { app, refs } = makeEnv();
 		app.vault.setFile('Hobgoblin Recruit.md', recruitNote);

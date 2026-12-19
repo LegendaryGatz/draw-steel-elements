@@ -116,9 +116,11 @@ export interface Creature {
      *  (never rendered, never fabricated, left byte-for-byte if an old block has them). */
     actions?: SquadActions;
     /** SC-183 r3 / GH #67 — WHICH squad this captain leads, by the minion creature's
-     *  `name`. ABSENT (the only shape old YAML has) means "the group's first minion
-     *  creature", which is what a one-squad group has always meant. Only written when a
-     *  group holds more than one squad, so single-squad blocks keep their exact bytes. */
+     *  `name`; GH #238: a plain name means the first squad with that name, and
+     *  `<name> (squad N)` the Nth (see `captainOfTarget`). ABSENT (the only shape old YAML
+     *  has) means "the group's first minion creature", which is what a one-squad group has
+     *  always meant. Only written when a group holds more than one squad, so single-squad
+     *  blocks keep their exact bytes. */
     captain_of?: string;
     /** SC-183 r3 / GH #67 — this minion squad's own shared Stamina pool. ABSENT means
      *  "use the group's `minion_stamina_pool`", which is where a one-squad group has
@@ -232,12 +234,62 @@ export function setMinionPool(group: EnemyGroup, creature: Creature, value: numb
     }
 }
 
-/** The captain attached to ONE squad. A captain names its squad with `captain_of`; a
- *  captain with no `captain_of` (every pre-#67 block) leads the group's first squad. */
+/** GH #238: `captain_of: <name> (squad N)` names the Nth minion entry called `<name>`, in group order:
+ *  the label the Minion Stamina Pool window already gives such a squad (SC-569). Greedy, so
+ *  "X (squad 2) (squad 3)" is squad 3 of "X (squad 2)". The name is taken as written, trailing
+ *  spaces included, so a squad named "Flow " gets "Flow  (squad 2)". */
+const CAPTAIN_OF_SQUAD_N = /^([\s\S]+) \(squad ([1-9][0-9]*)\)$/;
+
+/** GH #238: the `<name>` and N of a `<name> (squad N)` value, or null for any other value. */
+function parseSquadLabel(captainOf: unknown): { name: string; n: number } | null {
+    const match = typeof captainOf === "string" ? CAPTAIN_OF_SQUAD_N.exec(captainOf) : null;
+    return match ? { name: match[1], n: Number(match[2]) } : null;
+}
+
+/** The text form of a name or `captain_of` value: a YAML `name: 1984` is a number at runtime. Anything
+ *  but a string, number or boolean (a list, a map, null) names no squad. */
+function nameText(value: unknown): string | undefined {
+    return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : undefined;
+}
+
+/** Every minion entry with this name, in group order. Refused entries count too, so a squad's number is
+ *  the same when parse validates it (before refusals are known) and when the tracker reads it; a captain
+ *  naming a refused entry leads no squad. */
+function sameNamedSquads(group: EnemyGroup, name: unknown): Creature[] {
+    const text = nameText(name);
+    return text === undefined ? [] : group.creatures.filter((c) => c.squad_role === "minion" && nameText(c.name) === text);
+}
+
+/** GH #238: the minion squad a `captain_of` value names. An exact name match wins, so a value that named
+ *  a squad before still does, and it means the FIRST squad with that name (two same-named squads used to
+ *  share one captain); otherwise `<name> (squad N)` picks the Nth squad called `<name>`. Undefined when it
+ *  names no squad. */
+export function captainOfTarget(group: EnemyGroup, captainOf: unknown): Creature | undefined {
+    if (nameText(captainOf) === undefined) return undefined; // a missing, list or map value names no squad
+    // Same value and type first, then the same text (`name: 1984` and `captain_of: '1984'`). Refused
+    // entries match on purpose, like the squad numbers (see sameNamedSquads).
+    const exact = group.creatures.find((c) => c.squad_role === "minion" && c.name === captainOf)
+        ?? sameNamedSquads(group, captainOf)[0];
+    if (exact) return exact;
+    const label = parseSquadLabel(captainOf);
+    return label ? sameNamedSquads(group, label.name)[label.n - 1] : undefined;
+}
+
+/** GH #238: the `captain_of` value that names `minion`: its name, with ` (squad N)` added for the
+ *  second and later squads of the same name, so the first keeps the plain name it always had. */
+export function captainOfValue(group: EnemyGroup, minion: Creature): string {
+    const position = sameNamedSquads(group, minion.name).indexOf(minion) + 1;
+    const name = String(minion.name);
+    return position > 1 ? `${name} (squad ${position})` : name;
+}
+
+/** The captain attached to ONE squad. A captain names its squad with `captain_of` (see
+ *  `captainOfTarget`); a captain with no `captain_of` (every pre-#67 block) leads the group's
+ *  first squad. */
 export function captainOfSquad(group: EnemyGroup, minion: Creature): Creature | undefined {
     if (!group.is_squad) return undefined;
     const captains = group.creatures.filter((c) => c.squad_role === "captain" && !isExcludedCreature(c));
-    const named = captains.find((c) => c.captain_of === minion.name);
+    const named = captains.find((c) => c.captain_of != null && captainOfTarget(group, c.captain_of) === minion);
     if (named) return named;
     return minionCreatures(group)[0] === minion
         ? captains.find((c) => c.captain_of == null)
@@ -450,12 +502,18 @@ export function reconcileOrphanedCaptainBonus(group: EnemyGroup, minion: Creatur
  *  side effects: the squad's previous captain (if any, and if not `creature` itself) is
  *  relieved to `attached`, and `captain_of` is written only when the group holds more
  *  than one squad (so a one-squad group's YAML keeps its exact pre-#67 key set).
+ *  GH #238: also false when the value that would name `minion` names another squad instead
+ *  (one literally called `<name> (squad N)`), so the captain cannot be written onto the wrong squad.
  *  Returns false when the promotion is not legal (not a squad group, or the target is
  *  itself a minion — "a captain is any non-Mount, non-minion creature", Draw Steel
  *  Monsters, "Using Minions"). */
 export function promoteCaptain(group: EnemyGroup, creature: Creature, minion: Creature): boolean {
     if (!group.is_squad || creature.squad_role === "minion") return false;
     if (!minionCreatures(group).includes(minion)) return false;
+    // GH #238: in the rare group where another squad is literally named "<name> (squad N)", the value
+    // would name that squad instead; refuse rather than write a captain onto the wrong squad.
+    const captainOf = minionCreatures(group).length > 1 ? captainOfValue(group, minion) : undefined;
+    if (captainOf !== undefined && captainOfTarget(group, captainOf) !== minion) return false;
     const previous = captainOfSquad(group, minion);
     if (previous && previous !== creature) {
         previous.squad_role = "attached";
@@ -465,7 +523,7 @@ export function promoteCaptain(group: EnemyGroup, creature: Creature, minion: Cr
     // would double-book it.
     delete creature.captain_of;
     creature.squad_role = "captain";
-    if (minionCreatures(group).length > 1) creature.captain_of = minion.name;
+    if (captainOf !== undefined) creature.captain_of = captainOf;
     return true;
 }
 
@@ -558,27 +616,36 @@ export function validateSquadCaptains(group: EnemyGroup): void {
     // minion entry counts, refused or not (a raw filter, not `minionCreatures`, on purpose),
     // so the result is the same before and after resolveRefs marks refusals.
     const minions = group.creatures.filter((c) => c.squad_role === "minion");
-    const minionNames = new Set(minions.map((m) => m.name));
+    const ledBy = new Map<Creature, number>(); // GH #238: captains per squad, by the squad each one names
     for (const captain of group.creatures.filter((c) => c.squad_role === "captain")) {
-        if (captain.captain_of != null && !minionNames.has(captain.captain_of)) {
-            throw new Error(
-                `Captain '${captain.name}' in squad '${group.name}' names a 'captain_of' minion ('${captain.captain_of}') that is not in this group.`
-            );
-        }
+        if (captain.captain_of == null) continue;
+        const target = captainOfTarget(group, captain.captain_of);
+        if (!target) throw new Error(unknownCaptainOfMessage(group, captain));
+        ledBy.set(target, (ledBy.get(target) ?? 0) + 1);
     }
     // One captain per squad (the rules' own cap). For a single-squad group this is the
     // pre-#67 "at most one captain creature" check, message included.
     validateUnattachedCaptains(group);
     for (const minion of minions) {
-        const named = group.creatures.filter(
-            (c) => c.squad_role === "captain" && c.captain_of === minion.name
-        );
-        if (named.length > 1) {
+        const named = ledBy.get(minion) ?? 0;
+        if (named > 1) {
             throw new Error(
-                `Squad '${group.name}' can have at most one captain per minion squad ('${minion.name}' has ${named.length}).`
+                `Squad '${group.name}' can have at most one captain per minion squad ('${captainOfValue(group, minion)}' has ${named}).`
             );
         }
     }
+}
+
+/** The error for a captain whose `captain_of` names no squad; GH #238: a "(squad N)" past the last
+ *  same-named squad says how many there are. */
+function unknownCaptainOfMessage(group: EnemyGroup, captain: Creature): string {
+    const label = parseSquadLabel(captain.captain_of);
+    const count = label ? sameNamedSquads(group, label.name).length : 0;
+    if (label && count > 0) {
+        return `Captain '${captain.name}' in squad '${group.name}' has 'captain_of: ${captain.captain_of}', ` +
+            `but this group has only ${count} ${count === 1 ? "squad" : "squads"} named '${label.name}'.`;
+    }
+    return `Captain '${captain.name}' in squad '${group.name}' names a 'captain_of' minion ('${captain.captain_of}') that is not in this group.`;
 }
 
 /** A single Malice pool event — a spend (Deliverable 2, D8 spec §3.2) or a manual

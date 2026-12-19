@@ -568,8 +568,11 @@ for example for a homebrew squad with no statblock. It wins over the statblock's
 each one is its own squad with its own pool. Published encounters do this when one group
 fields, say, two squads of the same minion (Delian Tomb, Encounter W1). If the group has
 more than one squad, give each captain `captain_of:` with the `name` of the minion creature
-they lead. For a minion with only a `statblock:`, use the name its statblock gives it. With
-only one squad, leave it out: a captain without `captain_of` leads the group's first squad.
+they lead. For a minion with only a `statblock:`, use the name its statblock gives it. When
+two squads share a name, the plain name means the first of them; name a later one by its place
+among them, like `captain_of: flows of the river (squad 2)`, the same label its Minion Stamina
+Pool window shows. Making a captain from the tracker writes this for you. With only one squad,
+leave it out: a captain without `captain_of` leads the group's first squad.
 
 ### 5. Malice
 
@@ -683,7 +686,7 @@ updates it as you play: you don't need to type it, and it's safest not to edit i
 | `statblock` | Copies name, Stamina and image from a statblock, and adds a [button that opens it](#open-a-statblock) | No | `statblock: scc.v1:mcdm.monsters.v1/…` |
 | `image` | Portrait: a vault path, an image embed, or a web address | No | `image: tokens/goblin.png` |
 | `squad_role` | In a squad: `minion`, `captain` or `attached`. Every creature in a squad needs one | In a squad | `squad_role: minion` |
-| `captain_of` | For a captain in a group with **several** squads: the `name` of the minion creature they lead | No | `captain_of: Dire Wolf` |
+| `captain_of` | For a captain in a group with **several** squads: the `name` of the minion creature they lead, with ` (squad 2)` for a later squad of the same name | No | `captain_of: Dire Wolf` |
 | `with_captain_stamina` | On a minion: extra Stamina per minion while a captain leads the squad. Wins over the statblock's value | No | `with_captain_stamina: 4` |
 | `instances` | One entry per creature, with its own Stamina and conditions ([details](#fields-the-tracker-writes-for-you)) | Tracker | |
 | `minion_stamina_pool` | On a minion, in a group with several squads: that squad's own shared Stamina | Tracker | |
