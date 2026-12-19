@@ -19,7 +19,7 @@ import {
 } from '@drawSteelAdmonition/EncounterData';
 import type { Creature, EnemyGroup, Hero } from '@drawSteelAdmonition/EncounterData';
 import { DEFAULT_SETTINGS } from '@model/Settings';
-import { App } from '../../mocks/obsidian';
+import { App, stringifyYaml } from '../../mocks/obsidian';
 import quickStart from '../../fixtures/initiative/quick-start.yaml';
 import squad from '../../fixtures/initiative/squad.yaml';
 
@@ -709,5 +709,150 @@ describe('T-3 (SC-195): the "With Captain" Stamina bonus — pure helpers', () =
 			expect(ogre).toMatchObject({ name: 'Ogre', max_stamina: 60, amount: 1 });
 			expect('actions' in ogre).toBe(false); // nothing is fabricated on a non-squad creature
 		});
+	});
+});
+
+// GH #238: two squads of the same minion in one group (Delian Tomb W1 group 3: two squads of "flows of the river"). A captain's
+// `captain_of` held only the minion's name, which both squads matched, so a captain promoted onto the second squad led both.
+// `<name> (squad N)` now names the Nth squad called <name>, the label the Minion Stamina Pool window already uses (SC-569).
+describe('GH #238: captain_of tells two squads with the same name apart', () => {
+	const groupYaml = (creatures: string[]) =>
+		['heroes: []', 'enemy_groups:', '  - name: G', '    is_squad: true', '    creatures:', ...creatures].join('\n');
+	const flow = '      - {name: Flow, max_stamina: 3, amount: 4, squad_role: minion}';
+	const captain = (captainOf?: string, name = 'Cap') =>
+		`      - {name: ${name}, max_stamina: 40, amount: 1, squad_role: ${captainOf === undefined ? 'attached' : 'captain'}${captainOf === undefined ? '' : `, captain_of: "${captainOf}"`}}`;
+
+	test('promoting onto the second squad writes "(squad 2)" and leads only that squad', async () => {
+		const data = await parse(groupYaml([flow, flow, captain()]));
+		const group = data.enemy_groups[0];
+		const [first, second, cap] = group.creatures;
+		expect(promoteCaptain(group, cap, second)).toBe(true);
+		expect(cap.captain_of).toBe('Flow (squad 2)');
+		expect(captainOfSquad(group, second)).toBe(cap);
+		expect(captainOfSquad(group, first)).toBeUndefined();
+	});
+
+	test('promoting onto the first squad keeps the plain name, and leads only the first', async () => {
+		const data = await parse(groupYaml([flow, flow, captain()]));
+		const group = data.enemy_groups[0];
+		const [first, second, cap] = group.creatures;
+		expect(promoteCaptain(group, cap, first)).toBe(true);
+		expect(cap.captain_of).toBe('Flow');
+		expect(captainOfSquad(group, first)).toBe(cap);
+		expect(captainOfSquad(group, second)).toBeUndefined();
+	});
+
+	test('a hand-written plain name that two squads share means the first of them only', async () => {
+		const data = await parse(groupYaml([flow, flow, captain('Flow')]));
+		const group = data.enemy_groups[0];
+		expect(captainOfSquad(group, group.creatures[0])).toBe(group.creatures[2]);
+		expect(captainOfSquad(group, group.creatures[1])).toBeUndefined();
+	});
+
+	test('a number name (YAML `name: 1984`) works too: the second squad gets "1984 (squad 2)"', async () => {
+		const n = '      - {name: 1984, max_stamina: 3, amount: 4, squad_role: minion}';
+		const data = await parse(groupYaml([n, n, captain()]));
+		const group = data.enemy_groups[0];
+		const cap = group.creatures[2];
+		expect(promoteCaptain(group, cap, group.creatures[1])).toBe(true);
+		expect(cap.captain_of).toBe('1984 (squad 2)');
+		expect(captainOfSquad(group, group.creatures[1])).toBe(cap);
+		expect(captainOfSquad(group, group.creatures[0])).toBeUndefined();
+		expect(promoteCaptain(group, cap, group.creatures[0])).toBe(true);
+		expect(cap.captain_of).toBe('1984'); // text, like the field's type, not the number
+	});
+
+	test.each(['[Flow]', '{name: Flow}'])('a captain_of that is a list or a map (%s) names no squad, as before', async (value) => {
+		const odd = `      - {name: Cap, max_stamina: 40, amount: 1, squad_role: captain, captain_of: ${value}}`;
+		await expect(parse(groupYaml([flow, flow, odd]))).rejects.toThrow("names a 'captain_of' minion");
+	});
+
+	test('a number name and the same name quoted: a quoted captain_of still means the quoted squad, as on develop', async () => {
+		const num = '      - {name: 1984, max_stamina: 3, amount: 4, squad_role: minion}';
+		const quoted = '      - {name: "1984", max_stamina: 3, amount: 4, squad_role: minion}';
+		const data = await parse(groupYaml([num, quoted, captain('1984')]));
+		const group = data.enemy_groups[0];
+		expect(captainOfSquad(group, group.creatures[1])).toBe(group.creatures[2]);
+	});
+
+	test('a name that ends in a space keeps it: the second squad gets "Flow  (squad 2)", which reads back', async () => {
+		const spaced = '      - {name: "Flow ", max_stamina: 3, amount: 4, squad_role: minion}';
+		const data = await parse(groupYaml([spaced, spaced, captain()]));
+		const group = data.enemy_groups[0];
+		const cap = group.creatures[2];
+		expect(promoteCaptain(group, cap, group.creatures[1])).toBe(true);
+		expect(cap.captain_of).toBe('Flow  (squad 2)');
+		expect(captainOfSquad(group, group.creatures[1])).toBe(cap);
+	});
+
+	test('squads named with only a space: the label the second one gets reads back', async () => {
+		const blank = '      - {name: " ", max_stamina: 3, amount: 4, squad_role: minion}';
+		const data = await parse(groupYaml([blank, blank, captain(' ')]));
+		const group = data.enemy_groups[0];
+		const cap = group.creatures[2];
+		expect(promoteCaptain(group, cap, group.creatures[1])).toBe(true);
+		expect(cap.captain_of).toBe('  (squad 2)');
+		expect(captainOfSquad(group, group.creatures[1])).toBe(cap);
+	});
+
+	test('a squad number past the only squad with that name says "squad", not "squads"', async () => {
+		await expect(parse(groupYaml([flow, captain('Flow (squad 2)')]))).rejects.toThrow(
+			"Captain 'Cap' in squad 'G' has 'captain_of: Flow (squad 2)', but this group has only 1 squad named 'Flow'.",
+		);
+	});
+
+	test('the count is among squads with that name, so a squad with another name in between changes nothing', async () => {
+		const goblin = '      - {name: Goblin, max_stamina: 4, amount: 2, squad_role: minion}';
+		const data = await parse(groupYaml([flow, goblin, flow, captain('Flow (squad 2)')]));
+		const group = data.enemy_groups[0];
+		expect(captainOfSquad(group, group.creatures[2])).toBe(group.creatures[3]);
+		expect(captainOfSquad(group, group.creatures[0])).toBeUndefined();
+		expect(captainOfSquad(group, group.creatures[1])).toBeUndefined();
+	});
+
+	test('one captain for each of the two squads parses, and each leads its own', async () => {
+		const data = await parse(groupYaml([flow, flow, captain('Flow', 'A'), captain('Flow (squad 2)', 'B')]));
+		const group = data.enemy_groups[0];
+		expect(captainOfSquad(group, group.creatures[0])?.name).toBe('A');
+		expect(captainOfSquad(group, group.creatures[1])?.name).toBe('B');
+	});
+
+	test('a squad number past the last same-named squad is refused, saying how many there are', async () => {
+		await expect(parse(groupYaml([flow, flow, captain('Flow (squad 3)')]))).rejects.toThrow(
+			"Captain 'Cap' in squad 'G' has 'captain_of: Flow (squad 3)', but this group has only 2 squads named 'Flow'.",
+		);
+	});
+
+	test('two captains that name the same squad in different words are refused', async () => {
+		await expect(parse(groupYaml([flow, flow, captain('Flow', 'A'), captain('Flow (squad 1)', 'B')]))).rejects.toThrow(
+			"Squad 'G' can have at most one captain per minion squad ('Flow' has 2).",
+		);
+		await expect(parse(groupYaml([flow, flow, captain('Flow (squad 2)', 'A'), captain('Flow (squad 2)', 'B')]))).rejects.toThrow(
+			"Squad 'G' can have at most one captain per minion squad ('Flow (squad 2)' has 2).",
+		);
+	});
+
+	test('a squad whose name really is "Flow (squad 2)" is matched by that name first', async () => {
+		const literal = '      - {name: "Flow (squad 2)", max_stamina: 3, amount: 4, squad_role: minion}';
+		const data = await parse(groupYaml([flow, flow, literal, captain('Flow (squad 2)')]));
+		const group = data.enemy_groups[0];
+		expect(captainOfSquad(group, group.creatures[2])).toBe(group.creatures[3]);
+		expect(captainOfSquad(group, group.creatures[1])).toBeUndefined();
+		// ...so promoting onto the second "Flow" could not be written without leading the literal one: it is refused.
+		const cap = group.creatures[3];
+		expect(promoteCaptain(group, cap, group.creatures[1])).toBe(false);
+		expect(cap.captain_of).toBe('Flow (squad 2)');
+		// The value still reads back onto the literal squad after a reload.
+		const again = (await parse(stringifyYaml(data))).enemy_groups[0];
+		expect(captainOfSquad(again, again.creatures[2])).toBe(again.creatures[3]);
+	});
+
+	test('names that differ only in case are different squads, as they always were', async () => {
+		const upper = '      - {name: FLOW, max_stamina: 3, amount: 4, squad_role: minion}';
+		const data = await parse(groupYaml([flow, upper, captain()]));
+		const group = data.enemy_groups[0];
+		const cap = group.creatures[2];
+		expect(promoteCaptain(group, cap, group.creatures[1])).toBe(true);
+		expect(cap.captain_of).toBe('FLOW');
 	});
 });

@@ -82,6 +82,7 @@ export {
 	EMPTY_SQUAD_ACTIONS,
 	applyCaptainBonusTransition,
 	captainOfSquad,
+	captainOfValue,
 	captainStaminaBonus,
 	foldedCaptainStaminaBonus,
 	initMinionPool,

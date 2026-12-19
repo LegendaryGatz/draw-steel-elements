@@ -28,7 +28,7 @@ import { parseYaml, stringifyYaml, App } from '../../mocks/obsidian';
 import { parseEncounterData } from '@drawSteelAdmonition/EncounterData';
 import type { EncounterData } from '@drawSteelAdmonition/EncounterData';
 import { DEFAULT_SETTINGS } from '@model/Settings';
-import { parse, serialize, resetEncounter } from '../../../src/elements/initiative/model';
+import { parse, serialize, resetEncounter, promoteCaptain, captainOfSquad } from '../../../src/elements/initiative/model';
 import quickStart from '../../fixtures/initiative/quick-start.yaml';
 import squad from '../../fixtures/initiative/squad.yaml';
 
@@ -595,4 +595,27 @@ describe('SC-377: the optional encounter title (`name`)', () => {
 		resetEncounter(model);
 		expect(model.name).toBe('Keep Me');
 	});
+});
+
+// GH #238: a captain promoted onto the second of two same-named squads is written as `<name> (squad 2)`, and the note it writes
+// reads back with the captain on that squad only.
+test('GH #238: "(squad 2)" survives the write and reads back onto the second squad', () => {
+	const source = [
+		'heroes: []',
+		'enemy_groups:',
+		'  - name: G',
+		'    is_squad: true',
+		'    creatures:',
+		'      - {name: Flow, max_stamina: 3, amount: 4, squad_role: minion}',
+		'      - {name: Flow, max_stamina: 3, amount: 4, squad_role: minion}',
+		'      - {name: Cap, max_stamina: 40, amount: 1, squad_role: attached}',
+	].join('\n');
+	const model = parseLikePipeline(source);
+	const group = model.enemy_groups[0];
+	expect(promoteCaptain(group, group.creatures[2], group.creatures[1])).toBe(true);
+	const written = serialize(model);
+	expect(written).toContain('captain_of: Flow (squad 2)');
+	const again = parseLikePipeline(written).enemy_groups[0];
+	expect(captainOfSquad(again, again.creatures[1])).toBe(again.creatures[2]);
+	expect(captainOfSquad(again, again.creatures[0])).toBeUndefined();
 });

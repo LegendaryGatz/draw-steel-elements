@@ -97,6 +97,7 @@ import {
 	applyCaptainBonusTransition,
 	applyMaliceChange,
 	captainOfSquad,
+	captainOfValue,
 	EMPTY_SQUAD_ACTIONS,
 	foldedCaptainStaminaBonus,
 	isCaptainDown,
@@ -1666,7 +1667,14 @@ export class InitiativeView extends ElementView<EncounterData> {
 				control: isCaptain ? 'init.captain.relieve' : 'init.captain.make',
 				onClick: () => {
 					if (isCaptain) relieveCaptain(creature);
-					else promoteCaptain(group, creature, target);
+					else if (!promoteCaptain(group, creature, target)) {
+						// GH #238: from this button, refused only when another squad is literally named like this squad's
+						// "(squad N)" label, so the captain could not be written onto this one.
+						new Notice(`Draw Steel Elements: ${creature.name} can't be made captain of this ${target.name} squad, ` +
+							`because another squad in ${group.name} is already named "${captainOfValue(group, target)}", the name this squad would be given. ` +
+							'Rename that squad first.', 8000);
+						return;
+					}
 					// SC-195 (B1 — symmetric): a promote/relieve may flip whether `target`
 					// squad's captain Stamina bonus is active. `target` was captured above,
 					// BEFORE the role change, so it is still the right squad even for the
