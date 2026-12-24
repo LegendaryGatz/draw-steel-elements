@@ -7,6 +7,7 @@ import {DESTINATION_CHANGED_NOTICE, DESTINATION_REFUSED_NOTICE, FOLDER_CHANGED_I
 import {CompendiumSyncService, SyncOptions, SYNC_BUSY_NOTICE} from "@/data/CompendiumSyncService";
 import {CompendiumMigrationService} from "@/data/CompendiumMigration";
 import type {MigrationPlan, MigrationReport} from "@/data/CompendiumMigration";
+import {linksNoticeText} from "@/data/linksSetting";
 import {MigrationStateStore} from "@/data/migrationState";
 import {CompendiumMigrationModal} from "@views/CompendiumMigrationModal";
 import {ManifestStore} from "@/data/manifest";
@@ -1094,13 +1095,14 @@ export default class DrawSteelAdmonitionPlugin extends Plugin {
         const tail = report.reportNotePath !== null
             ? ` Full details: "${report.reportNotePath}".`
             : '';
+        const links = linksNoticeText(report.migrated.length, report.linksAutomatic); // GH #339
         new Notice(
             report.aborted
                 ? `Draw Steel Elements: stopped after moving ${report.migrated.length} file(s); ` +
                   `${report.remaining} still to go. Run "Migrate compendium from the pre-7.0.0 ` +
-                  `layout" to finish before syncing.${tail}`
+                  `layout" to finish before syncing.${links}${tail}`
                 : `Draw Steel Elements: ${report.migrated.length} compendium file(s) moved to the ` +
-                  `7.0.0 layout. Links in your notes were updated by Obsidian.${tail}`,
+                  `7.0.0 layout.${links}${tail}`,
             10000);
     }
 

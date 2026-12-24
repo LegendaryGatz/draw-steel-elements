@@ -2,6 +2,8 @@ import { App, TFile, normalizePath } from "obsidian";
 import rawMigrationMap from "./migrationMap.json";
 import { buildFolderCaseIndex, ensureParentFolders } from "./vaultPaths";
 import type { FolderCaseIndex } from "./vaultPaths";
+import { linksReportText, linksUpdateAutomatically } from "./linksSetting";
+import type { LinksSetting } from "./linksSetting";
 import {
 	CompendiumManifest, ManifestStore, MANIFEST_SCHEMA_VERSION, sha256Hex,
 } from "./manifest";
@@ -20,7 +22,9 @@ import { isVaultRootPath } from "../model/CompendiumDestination";
  *
  * The fix is to MOVE the old files to their new paths before the sync writes
  * anything: `FileManager.renameFile` is Obsidian's own move, and Obsidian rewrites
- * every link that pointed at the moved file — in the user's own notes, by itself.
+ * every link that pointed at the moved file, in the user's own notes too — by itself
+ * when "Automatically update internal links" is on, else only where the user says so
+ * (see `linksSetting.ts`).
  * The plugin therefore never opens, parses or edits a user-authored note. The
  * normal sync then updates the moved files' CONTENT in place.
  *
@@ -185,6 +189,10 @@ export interface MigrationReport {
 	backedUp: Array<{ fromPath: string; backupPath: string }>;
 	/** The folder those copies went into, or null when no backup was needed. */
 	backupFolder: string | null;
+	/** Obsidian's links setting as it was when the run started, for what the window (GH #274), the report note and the
+	 *  closing Notice (GH #339) say about links. Not as it was at the end: answering Obsidian's prompt
+	 *  with "Always update" turns it on mid-run, after some links were declined. */
+	linksAutomatic: LinksSetting;
 }
 
 export type MigrationPhase = "backup" | "move";
@@ -562,6 +570,7 @@ export class CompendiumMigrationService {
 			reportNotePath: null,
 			backedUp: [],
 			backupFolder: null,
+			linksAutomatic: linksUpdateAutomatically(this.app),
 		};
 
 		// SC-706: the stored state describes the folder it was written for. A run into a DIFFERENT folder
@@ -817,7 +826,7 @@ export class CompendiumMigrationService {
 		lines.push("");
 		lines.push(
 			`Moved **${report.migrated.length}** file(s) in \`${report.root}\` to the 7.0.0 layout. ` +
-			"Obsidian updated the links in your notes. Nothing was deleted.");
+			"Nothing was deleted.");
 		if (report.aborted) {
 			lines.push("");
 			lines.push(
@@ -826,6 +835,8 @@ export class CompendiumMigrationService {
 				"compendium first: syncing creates the new files, and the remaining moves then " +
 				"have nowhere to go.");
 		}
+		const links = linksReportText(report.migrated.length, report.linksAutomatic);
+		if (links !== null) lines.push("", links);
 		if (report.backupFolder !== null && report.backedUp.length > 0) {
 			lines.push("");
 			lines.push(
@@ -913,8 +924,7 @@ export class CompendiumMigrationService {
 export function describePlan(plan: MigrationPlan, sampleSize = 5): string {
 	const modified = plan.renames.filter((r) => r.modified === true).length;
 	const lines = [
-		`${plan.renames.length} file(s) will be moved to their 7.0.0 paths in "${plan.root}".`,
-		`Obsidian rewrites links to every moved file; nothing is deleted.`,
+		`${plan.renames.length} file(s) will be moved to their 7.0.0 paths in "${plan.root}"; nothing is deleted.`,
 	];
 	if (modified > 0) {
 		lines.push(`${modified} of them differ from the last legacy release (edited, or from an older release) — they are moved too, and listed afterwards.`);

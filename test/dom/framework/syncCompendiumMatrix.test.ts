@@ -602,6 +602,37 @@ describe('the migration window, driven through its buttons over the shipped map'
 		},
 	);
 
+	test.each([[true, 'Links in your notes were updated by Obsidian.'], [false, 'Obsidian may not have updated every link in your notes.'], [undefined, 'Obsidian may not have updated every link in your notes.']])(
+		'GH #339 the links setting is %p: the closing Notice says "%s"', async (setting, sentence) => {
+			const { h } = await legacyVault();
+			(h.plugin.app.vault as unknown as { getConfig: (key: string) => unknown }).getConfig = (key) => (key === 'alwaysUpdateLinks' ? setting : undefined);
+			await open(h);
+			control('migration.preview.move').click();
+			await until(() => titleNow() === 'Compendium moved', 'the summary');
+			Notice.notices.length = 0;
+			control('migration.summary.close').click();
+			await settle();
+			expect(Notice.notices).toHaveLength(1);
+			expect(Notice.notices[0]).toContain(`moved to the 7.0.0 layout. ${sentence} Full details: "`);
+		},
+	);
+
+	test('GH #339 a stopped run that moved files, with the links setting off: its Notice has the caveat too', async () => {
+		const { h } = await legacyVault();
+		(h.plugin.app.vault as unknown as { getConfig: () => unknown }).getConfig = () => false;
+		await open(h);
+		let moves = 0;
+		h.fileManager.beforeRename = () => { if (moves++ === 2) control('migration.running.stop').click(); };
+		control('migration.preview.move').click();
+		await until(() => titleNow() === 'Migration stopped', 'the stopped screen');
+		Notice.notices.length = 0;
+		control('migration.stopped.close').click();
+		await settle();
+		expect(Notice.notices).toHaveLength(1);
+		expect(Notice.notices[0]).toContain('stopped after moving 3 file(s)');
+		expect(Notice.notices[0]).toContain('finish before syncing. Obsidian may not have updated every link in your notes. Full details: "');
+	});
+
 	test('a completed run, then "Sync the compendium now": the moved files are UPDATED in place (not skipped as the user\'s), the user\'s own note is untouched, and a second Sync of the same release changes nothing', async () => {
 		const { h, pairs } = await legacyVault();
 		await open(h);

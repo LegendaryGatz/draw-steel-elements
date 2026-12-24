@@ -21,6 +21,8 @@
 import type { App } from 'obsidian';
 import { DseModal, collapsible } from '@/framework/kit';
 import type { MigrationPhase, MigrationPlan, MigrationReport } from '@/data/CompendiumMigration';
+import { linksCaveat, linksUpdateAutomatically } from '@/data/linksSetting';
+import type { LinksSetting } from '@/data/linksSetting';
 
 const SAMPLE_SIZE = 6;
 /** Per-path lists are complete in the report NOTE; the dialog shows a readable slice. */
@@ -86,7 +88,7 @@ export class CompendiumMigrationModal extends DseModal {
 		this.body.empty();
 
 		const { renames, blocked, unmapped } = this.plan;
-		// read when the preview is drawn; the summary uses the value read when Move is clicked (`runMigration`)
+		// read when the preview is drawn; the summary uses the value the run read when it started (`report.linksAutomatic`)
 		const automaticWhenDrawn = linksUpdateAutomatically(this.app);
 		const updates = automaticWhenDrawn === true
 			? `update the links in your own notes automatically`
@@ -230,9 +232,6 @@ export class CompendiumMigrationModal extends DseModal {
 
 	// -- phase 2 -------------------------------------------------------------
 	private async runMigration(): Promise<void> {
-		// GH #274: the links setting as it was when the run started. The summary reports on that, not on the setting at
-		// the end: answering Obsidian's prompt with "Always update" turns it on mid-run, after some links were declined.
-		const linksAutomaticAtRun = linksUpdateAutomatically(this.app);
 		this.setDseTitle('Moving your compendium…');
 		this.body.empty();
 		const progress = this.body.createEl('p', {
@@ -283,7 +282,7 @@ export class CompendiumMigrationModal extends DseModal {
 			this.callbacks.dismissed(report);
 			return;
 		}
-		this.renderSummary(report, linksAutomaticAtRun);
+		this.renderSummary(report);
 	}
 
 	/** The run threw. Say so, say what is safe, and get out of the user's way. */
@@ -322,12 +321,12 @@ export class CompendiumMigrationModal extends DseModal {
 	}
 
 	// -- phase 3 -------------------------------------------------------------
-	private renderSummary(report: MigrationReport, linksAutomaticAtRun: LinksSetting): void {
+	private renderSummary(report: MigrationReport): void {
 		this.setDseTitle(report.aborted ? 'Migration stopped' : 'Compendium moved');
 		this.body.empty();
 		const list = this.body.createEl('ul', { cls: 'dse-migration__summary' });
 		list.createEl('li', {
-			text: movedLine(report.migrated.length, linksAutomaticAtRun),
+			text: movedLine(report.migrated.length, report.linksAutomatic),
 		});
 		if (report.aborted) {
 			list.createEl('li', {
@@ -446,37 +445,10 @@ export class CompendiumMigrationModal extends DseModal {
 	}
 }
 
-/** The summary's first line. GH #274: with the links setting off when the run started, Obsidian updated a link only
- *  when the user said to; with the setting unreadable, the line covers both values without claiming either (and
- *  there is nothing to say about links when nothing moved). */
+/** The summary's first line. GH #274: it says the links were updated only when the setting was on; there is nothing to
+ *  say about links when nothing moved. */
 function movedLine(moved: number, linksAutomatic: LinksSetting): string {
 	if (moved === 0) return '0 file(s) moved.'; // no file moved, so no link to update, whatever the setting
-	if (linksAutomatic === true) return `${moved} file(s) moved; links updated by Obsidian.`;
-	if (linksAutomatic === null) {
-		return `${moved} file(s) moved. Where another note links to a moved file, Obsidian updated those links if ` +
-			`"Automatically update internal links" was on, or if it was off and you told it to; a link it did not ` +
-			`update may no longer work.`;
-	}
-	return `${moved} file(s) moved. "Automatically update internal links" was off when the move started, so where ` +
-		`another note links to a moved file, Obsidian updated those links only if you told it to; a link it did not ` +
-		`update may no longer work.`;
-}
-
-/** GH #274: Obsidian's "Automatically update internal links" setting as read: true or false, or null when it
- *  cannot be read. */
-type LinksSetting = boolean | null;
-
-/** GH #274: Obsidian's "Automatically update internal links" setting (Files and links), which decides
- *  whether moving a file rewrites the links to it without asking. A boolean from `getConfig` is the setting
- *  (false: Obsidian asks). Not in Obsidian's public API, so anything else (no getConfig, one that throws, a
- *  value that is not a boolean) is null, and the window then states neither value. */
-function linksUpdateAutomatically(app: App): LinksSetting {
-	const vault = app.vault as unknown as { getConfig?: (key: string) => unknown };
-	if (typeof vault.getConfig !== 'function') return null;
-	try {
-		const value = vault.getConfig('alwaysUpdateLinks');
-		return typeof value === 'boolean' ? value : null;
-	} catch {
-		return null;
-	}
+	const caveat = linksCaveat(linksAutomatic);
+	return caveat === null ? `${moved} file(s) moved; links updated by Obsidian.` : `${moved} file(s) moved. ${caveat}`;
 }

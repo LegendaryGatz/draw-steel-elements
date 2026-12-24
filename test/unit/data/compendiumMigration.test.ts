@@ -964,6 +964,67 @@ describe("H3 — the per-path lists survive the dialog", () => {
 		expect(note).toContain("overwrites them with the current official text");
 	});
 
+	// GH #339: the note used to say Obsidian updated the links, whatever the setting was.
+	describe("GH #339 what the report note says about links", () => {
+		const CLAIM = "Obsidian updated the links in your notes.";
+		const HOW_TO_FIX = "To fix such a link, delete it, type `[[` and pick the note from Obsidian's suggestions.";
+		async function noteWith(setting: unknown, during?: (setConfig: (value: unknown) => void) => void) {
+			const { app, vault, fileManager, service } = await setup();
+			let value = setting;
+			(app.vault as unknown as { getConfig: (key: string) => unknown }).getConfig =
+				(key) => (key === "alwaysUpdateLinks" ? value : undefined);
+			const rename = fileManager.renameFile.bind(fileManager);
+			fileManager.renameFile = async (file, newPath) => {
+				during?.((v) => { value = v; });
+				await rename(file, newPath);
+			};
+			seedLegacyVault(vault);
+			const report = await service.execute(await service.plan(ROOT));
+			return { report, note: vault.text(report.reportNotePath!)! };
+		}
+
+		test("setting on: the links were updated, with no advice", async () => {
+			const { report, note } = await noteWith(true);
+			expect(report.linksAutomatic).toBe(true);
+			expect(note).toContain(`Nothing was deleted.\n\n${CLAIM}\n`);
+			expect(note).not.toContain(HOW_TO_FIX);
+		});
+
+		test("setting off: only the links the user agreed to, and how to fix the others", async () => {
+			const { note } = await noteWith(false);
+			expect(note).not.toContain(CLAIM);
+			expect(note).toContain('"Automatically update internal links" was off when the move started');
+			expect(note).toContain(`a link it did not update may no longer work. ${HOW_TO_FIX}`);
+		});
+
+		test('off at the start, turned on during the run ("Always update"): still reported as off', async () => {
+			let turnedOn = 0;
+			const { note } = await noteWith(false, (set) => { set(true); turnedOn++; });
+			expect(turnedOn).toBeGreaterThan(0);
+			expect(note).not.toContain(CLAIM);
+			expect(note).toContain("was off when the move started");
+		});
+
+		test("setting unreadable: neither claimed", async () => {
+			const { report, note } = await noteWith(undefined);
+			expect(report.linksAutomatic).toBeNull();
+			expect(note).not.toContain(CLAIM);
+			expect(note).not.toContain("was off when the move started");
+			expect(note).toContain(HOW_TO_FIX);
+		});
+
+		test("no file moved: nothing about links", async () => {
+			const { app, vault, service } = await setup();
+			(app.vault as unknown as { getConfig: () => unknown }).getConfig = () => true;
+			seedLegacyVault(vault);
+			const report = await service.execute(await service.plan(ROOT), { shouldAbort: () => true });
+			expect(report.migrated).toEqual([]);
+			const note = vault.text(report.reportNotePath!)!;
+			expect(note).not.toContain(CLAIM);
+			expect(note).not.toContain("Automatically update internal links");
+		});
+	});
+
 	test("the report note never overwrites an existing file", async () => {
 		const { vault, service } = await setup();
 		seedLegacyVault(vault);

@@ -167,6 +167,12 @@ describe('migration window: what happens to the user\'s links', () => {
 		expect(resolved).toEqual([`${DC}/${f.linked.newRelative}`]); // a link BY NAME ([[Abyssal]]) still finds the moved file: only the folder changed
 		expect(body).not.toMatch(/links updated by Obsidian/);
 		expect(body).toMatch(/"Automatically update internal links" was off when the move started/);
+		// GH #339: the report note in the vault says the same
+		const reports = await ev<string[]>(`app.vault.getFiles().map((f) => f.path).filter((p) => /^Draw Steel Elements migration report /.test(p))`);
+		expect(reports).toHaveLength(1);
+		const note = t.read(reports[0]);
+		expect(note).not.toMatch(/Obsidian updated the links in your notes/);
+		expect(note).toMatch(/"Automatically update internal links" was off when the move started/);
 		await dismiss('summary', 'x');
 		await noWindows();
 	});

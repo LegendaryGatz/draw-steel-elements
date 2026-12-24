@@ -113,8 +113,10 @@ a backup. Running it when there is nothing to do just says so.
 **Afterwards you get a report note.** The migration writes a note into your
 vault — *Draw Steel Elements migration report &lt;date&gt;* — listing, by path,
 every file it moved but flagged, every file it couldn't move, and every file it
-left alone. Counts are in the dialog; the actual filenames are in that note, and
-it stays there until you delete it.
+left alone. If Obsidian's "Automatically update internal links" setting was off
+when the move started, the note says some links may no longer work and explains
+how to fix one. Counts are in the dialog; the actual filenames are in that note,
+and it stays there until you delete it.
 
 **What it will never do:**
 

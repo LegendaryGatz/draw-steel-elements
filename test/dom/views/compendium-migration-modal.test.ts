@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CompendiumMigrationModal } from '@views/CompendiumMigrationModal';
 import type { MigrationPhase, MigrationPlan, MigrationReport } from '@/data/CompendiumMigration';
+import { linksUpdateAutomatically } from '@/data/linksSetting';
 import { App } from '../../mocks/obsidian';
 import { styleGuardFindings } from '../kit/styleGuard';
 
@@ -53,6 +54,7 @@ function emptyReport(overrides: Partial<MigrationReport> = {}): MigrationReport 
 		reportNotePath: null,
 		backedUp: [],
 		backupFolder: null,
+		linksAutomatic: null, // `makeModal`'s run reads it from the app, as the engine does
 		...overrides,
 	};
 }
@@ -78,6 +80,7 @@ function makeModal(plan = makePlan(), report = emptyReport(), app: any = new App
 			shouldAbort: () => boolean,
 		) => {
 			runCalls.push({ onProgress, shouldAbort });
+			report.linksAutomatic = linksUpdateAutomatically(app); // at the start of the run, like `execute`
 			return new Promise<MigrationReport>((resolve, reject) => {
 				resolveRun = resolve;
 				rejectRun = reject;
@@ -436,9 +439,9 @@ describe('CompendiumMigrationModal — source hygiene', () => {
 describe('CompendiumMigrationModal — "Automatically update internal links"', () => {
 	const moved = () => emptyReport({ migrated: [rename('Rules/Careers/Disciple.md', 'career/disciple.md')] });
 	/** Runs the move to the summary on `app`. `report` is what the run returns; `beforeMove` runs on the drawn preview;
-	 *  `during` runs after the run started and before it ends (the user answering Obsidian's prompt). The modal reads
-	 *  the setting in the Move click itself, before its first await, and calls getConfig afresh on each read, so a
-	 *  test can replace getConfig in either hook. */
+	 *  `during` runs after the run started and before it ends (the user answering Obsidian's prompt). The run
+	 *  (here the mock, as `execute` does) reads the setting when it starts, with a fresh getConfig call, so a test can
+	 *  replace getConfig in either hook. */
 	async function toSummaryWith(
 		app: any,
 		{ report = moved(), beforeMove, during }: { report?: MigrationReport; beforeMove?: (container: HTMLElement) => void; during?: (app: any) => void } = {},
