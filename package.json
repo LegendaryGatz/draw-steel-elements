@@ -20,7 +20,7 @@
     "test": "jest",
     "version": "node version-bump.mjs",
     "tsc": "tsc --noEmit && tsc --noEmit -p e2e",
-    "e2e": "node e2e/run.mjs",
+    "e2e": "bash e2e/probe-293.sh",
     "lint": "eslint src main.ts e2e test visual-harness tools scripts jest.config.ts eslint.config.mjs eslint.review.config.mjs esbuild.config.mjs version-bump.mjs",
     "lint:review": "eslint -c eslint.review.config.mjs src main.ts e2e visual-harness jest.config.ts package.json",
     "parity:site": "node visual-harness/parity/site-capture.mjs",
